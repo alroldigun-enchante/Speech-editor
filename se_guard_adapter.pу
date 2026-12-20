@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+from signal_guard import PrioritizedEvent, PriorityTTLQueue
+
+
+class SpeechEditorGuardBridge:
+    """Граница окна гарнитуры, heartbeat и очереди с TTL для Speech-Editor."""
+
+    def __init__(self, ttl_ms: int = 220, heartbeat_timeout_ms: int = 500) -> None:
+        self.ttl_ms = ttl_ms
+        self.window_active = False
+        self.queue = PriorityTTLQueue(heartbeat_timeout_ms=heartbeat_timeout_ms)
+
+    def toggle_window(self) -> bool:
+        self.window_active = not self.window_active
+        return self.window_active
+
+    def ingest_frame(self, now_ms: int) -> None:
+        self.queue.record_heartbeat(now_ms)
+
+    def push_cue(
+        self,
+        payload: str,
+        now_ms: int,
+        priority: int = 1,
+        ttl_ms: int | None = None,
+    ) -> bool:
+        if not self.window_active:
+            return False
+        self.queue.push(
+            PrioritizedEvent(
+                priority=priority,
+                created_ms=now_ms,
+                ttl_ms=self.ttl_ms if ttl_ms is None else ttl_ms,
+                payload=payload,
+            )
+        )
+        return True
+
+    def poll_cue(self, now_ms: int) -> tuple[bool, PrioritizedEvent | None]:
+        healthy = self.queue.is_healthy(now_ms)
+        if not healthy or not self.window_active:
+            return healthy, None
+        return True, self.queue.pop_valid(now_ms)
