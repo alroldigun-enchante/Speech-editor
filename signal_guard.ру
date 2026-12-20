@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import heapq
+from dataclasses import dataclass
+
+
+@dataclass
+class PrioritizedEvent:
+    priority: int
+    created_ms: int
+    ttl_ms: int
+    payload: str
+
+    def __post_init__(self) -> None:
+        if self.priority < 0:
+            raise ValueError("priority must be >= 0")
+        if self.ttl_ms < 0:
+            raise ValueError("ttl_ms must be >= 0")
+
+    def is_expired(self, now_ms: int) -> bool:
+        return (now_ms - self.created_ms) > self.ttl_ms
+
+
+class PriorityTTLQueue:
+    def __init__(self, heartbeat_timeout_ms: int = 500) -> None:
+        self.heartbeat_timeout_ms = heartbeat_timeout_ms
+        self._last_heartbeat_ms: int | None = None
+        self._heap: list[tuple[int, int, PrioritizedEvent]] = []
+        self._seq = 0
+
+    def record_heartbeat(self, now_ms: int) -> None:
+        self._last_heartbeat_ms = now_ms
+
+    def is_healthy(self, now_ms: int) -> bool:
+        if self._last_heartbeat_ms is None:
+            return False
+        return (now_ms - self._last_heartbeat_ms) <= self.heartbeat_timeout_ms
+
+    def push(self, event: PrioritizedEvent) -> None:
+        heapq.heappush(self._heap, (event.priority, self._seq, event))
+        self._seq += 1
+
+    def pop_valid(self, now_ms: int) -> PrioritizedEvent | None:
+        while self._heap:
+            _, _, event = heapq.heappop(self._heap)
+            if not event.is_expired(now_ms):
+                return event
+        return None
+
+
+class HysteresisHoldGate:
+    def __init__(
+        self,
+        low_threshold: float,
+        high_threshold: float,
+        hold_ms: int = 0,
+        cooldown_ms: int = 0,
+    ) -> None:
+        self.low_threshold = low_threshold
+        self.high_threshold = high_threshold
+        self.hold_ms = hold_ms
+        self.cooldown_ms = cooldown_ms
+        self._active = False
+        self._above_since_ms: int | None = None
+        self._cooldown_until_ms: int | None = None
+
+    def step(self, value: float, now_ms: int) -> bool:
+        if self._cooldown_until_ms is not None and now_ms < self._cooldown_until_ms:
+            return False
+
+        if value >= self.high_threshold:
+            if self._above_since_ms is None:
+                self._above_since_ms = now_ms
+            if not self._active and (now_ms - self._above_since_ms) >= self.hold_ms:
+                self._active = True
+                self._cooldown_until_ms = now_ms + self.cooldown_ms
+                return True
+            return False
+
+        if value <= self.low_threshold:
+            self._active = False
+            self._above_since_ms = None
+        return False
