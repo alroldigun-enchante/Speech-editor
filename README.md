@@ -33,6 +33,7 @@
 * Виброотклик на умных часах или браслете (аналог Apple Watch / Fitbit)
 * Стабильное соединение по Bluetooth
 * Оптимизация под низкое энергопотребление
+
 * Поддержка iOS и Android
 
 ## Целевая аудитория
@@ -41,5 +42,12 @@
 ## Статус
 Концепция MVP (прототип в планах). Разработка продолжается.
 
-**GitHub:** https://github.com/alroldigun-Enchanted/Speech-editor 
+**GitHub:** https://github.com/alroldigun-enchante/Speech-editor 
 
+  ###Защитный каркас и тесты
+
+Поверх существующих `Stage` (без переписывания старых этапов) выложены `signal_guard.py`, `se_guard_adapter.py`, `guard_bridge_demo.py`, сценарии в `examples/` и проверки в `tests/`. Стартовые пороги и тайминги (`ttl_ms`, `heartbeat_timeout_ms`, гистерезис) справочные и требуют реальных замеров на железе. Захват звука, потоковое чтение, вывод в наушники/вибро и привязка к кнопке гарнитуры подключаются следующим слоем.
+
+```bash
+python guard_bridge_demo.py
+python -m unittest discover -s tests -v
